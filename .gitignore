@@ -2,3 +2,4 @@ data/raw/
 models/
 __pycache__/
 .venv/
+data/sample/review_features.csv
