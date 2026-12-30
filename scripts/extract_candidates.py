@@ -1,7 +1,10 @@
-"""Tire 200 phrases contenant un aspect, à annoter à la main."""
+"""Tire 100 nouvelles phrases contenant un aspect, pour le jeu de test."""
 import pandas as pd
 
 from src.aspects import split_sentences, detect_aspects
+
+DEV_FILE = "data/annotated/sentences.csv"
+OUT_FILE = "data/annotated/sentences_eval2.csv"
 
 reviews = pd.read_csv("data/sample/reviews_sample.csv")
 rows = []
@@ -12,8 +15,13 @@ for text in reviews["text"].dropna():
             rows.append({"phrase": sentence, "aspect_auto": ";".join(aspects)})
 
 candidates = pd.DataFrame(rows).drop_duplicates("phrase")
-sample = candidates.sample(n=min(200, len(candidates)), random_state=42)
-sample["aspect"] = ""      # à remplir à la main : prix, service, qualite, ambiance, aucun
-sample["polarite"] = ""    # à remplir à la main : positif, negatif, neutre
-sample.to_csv("data/annotated/sentences.csv", index=False, encoding="utf-8")
-print(f"{len(candidates)} phrases candidates, {len(sample)} exportées pour annotation")
+
+# Exclure les phrases déjà utilisées pour le développement
+done = set(pd.read_csv(DEV_FILE)["phrase"])
+candidates = candidates[~candidates["phrase"].isin(done)]
+
+sample = candidates.sample(n=min(100, len(candidates)), random_state=7)
+sample["aspect"] = ""      # à remplir : prix, service, qualite, ambiance, aucun
+sample["polarite"] = ""    # à remplir : positif, negatif, neutre
+sample.to_csv(OUT_FILE, index=False, encoding="utf-8")
+print(f"{len(candidates)} phrases candidates hors développement, {len(sample)} exportées dans {OUT_FILE}")

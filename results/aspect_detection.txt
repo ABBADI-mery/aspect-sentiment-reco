@@ -1,0 +1,16 @@
+Jeu évalué : data/annotated/sentences_eval2.csv
+
+=== Rapport de classification (aspect principal) ===
+              precision    recall  f1-score   support
+
+    ambiance       1.00      0.82      0.90        17
+       aucun       0.00      0.00      0.00         4
+        prix       1.00      0.80      0.89         5
+     qualite       0.78      0.84      0.81        45
+     service       0.79      0.90      0.84        29
+
+    accuracy                           0.82       100
+   macro avg       0.71      0.67      0.69       100
+weighted avg       0.80      0.82      0.81       100
+
+Aspect annoté détecté par les mots-clés : 0.910
