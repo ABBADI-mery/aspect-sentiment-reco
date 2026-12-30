@@ -1,0 +1,4 @@
+periode,annees,nombre_avis,utilisation
+Historique initial,jusqu'a 2018,21274,Calcul des moyennes historiques du train
+Entrainement,2019-2020,6011,Apprentissage des modeles
+Test,2021-2022,2715,Evaluation finale

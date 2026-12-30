@@ -1,8 +1,14 @@
 
+import sys
+from pathlib import Path
+
+# Ajouter la racine du projet au chemin de recherche Python
+ROOT_DIR = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT_DIR))
+
 import streamlit as st
 import pandas as pd
 from transformers import pipeline
-
 from src.aspects import split_sentences, split_aspect_segments
 
 

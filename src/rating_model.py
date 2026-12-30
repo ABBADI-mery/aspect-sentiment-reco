@@ -1,7 +1,12 @@
 
 """
 Analyse de sentiment global et par aspect avec DistilBERT.
-Prédiction des notes et comparaison par ablation.
+Prediction des notes avec evaluation chronologique.
+
+Protocole :
+- Historique initial : jusqu'a 2018
+- Entrainement : 2019-2020
+- Test : 2021-2022
 
 Usage :
     python -m src.rating_model
@@ -24,17 +29,25 @@ from src.aspects import split_sentences, split_aspect_segments
 # =====================================================
 
 DATA = Path("data/sample/reviews_sample.csv")
-CACHE = Path("data/sample/review_features.csv")
+
+# Nouveau cache : ne remplace pas l'ancien
+CACHE = Path("data/sample/review_features_temporal.csv")
+
 RESULTS = Path("results")
 
 MODEL = "distilbert-base-uncased-finetuned-sst-2-english"
 
 ASPECTS = ["prix", "service", "qualite", "ambiance"]
 
-N_TEXT = 6000
-N_TEST = 1500
 SMOOTH = 5
 SEEDS = [1, 2, 3]
+
+TRAIN_START = 2019
+TRAIN_END = 2020
+TEST_START = 2021
+TEST_END = 2022
+
+CACHE_VERSION = "temporal_v1"
 
 
 # =====================================================
@@ -45,9 +58,12 @@ def score_texts(classifier, texts):
     """
     Calcule un score de sentiment entre -1 et +1.
 
-    -1 : négatif
-     0 : neutre ou équilibré
-    +1 : positif
+    -1 : sentiment negatif
+     0 : sentiment equilibre
+    +1 : sentiment positif
+
+    Le score est calcule a partir de la probabilite
+    de la classe POSITIVE du modele SST-2.
     """
 
     if not texts:
@@ -65,10 +81,14 @@ def score_texts(classifier, texts):
 
     for output in outputs:
 
+        # Compatibilite avec les differents formats
+        if isinstance(output, dict):
+            output = [output]
+
         positive_score = next(
             item["score"]
             for item in output
-            if item["label"] == "POSITIVE"
+            if item["label"].upper() == "POSITIVE"
         )
 
         scores.append(2 * positive_score - 1)
@@ -82,46 +102,78 @@ def score_texts(classifier, texts):
 
 def text_features(reviews):
     """
-    Extrait le sentiment global et les sentiments par aspect.
+    Extrait :
+    - le sentiment global de chaque avis ;
+    - le sentiment pour chaque aspect ;
+    - la presence ou l'absence de chaque aspect.
 
-    Pour les aspects, chaque segment est analysé séparément
-    par DistilBERT.
+    Les segments sont detectes avec le module aspects.py
+    puis analyses avec le modele DistilBERT.
     """
 
-    # Vérification du cache
+    reviews = reviews.reset_index(drop=True).copy()
+
+    # Verification du cache
     if CACHE.exists():
 
         cached = pd.read_csv(CACHE)
 
-        if set(cached["review_id"]) == set(reviews["review_id"]):
+        required_cache_columns = (
+            ["review_id", "global"]
+            + ASPECTS
+            + [f"{a}_present" for a in ASPECTS]
+            + ["cache_version"]
+        )
 
-            print("Scores déjà calculés, lecture de", CACHE)
+        cache_is_valid = (
+            all(c in cached.columns for c in required_cache_columns)
+            and cached["cache_version"].eq(CACHE_VERSION).all()
+            and len(cached) == len(reviews)
+            and cached["review_id"].is_unique
+            and set(cached["review_id"]) == set(reviews["review_id"])
+        )
 
-            return cached
+        if cache_is_valid:
+
+            print("Cache temporel valide : lecture de", CACHE)
+
+            # Conserver exactement l'ordre des avis
+            cached = (
+                reviews[["review_id"]]
+                .merge(cached, on="review_id", how="left")
+            )
+
+            return cached.drop(columns=["cache_version"])
+
+        print("Cache absent ou incompatible : recalcul necessaire.")
 
     from transformers import pipeline
 
-    print("Chargement du modèle DistilBERT...")
+    print("Chargement du modele DistilBERT...")
 
     classifier = pipeline(
         "text-classification",
-        model=MODEL
+        model=MODEL,
+        tokenizer=MODEL,
+        device=-1
     )
 
     rows = []
 
     # Traitement par lots
-    for start in range(0, len(reviews), 200):
+    batch_size = 200
 
-        batch = reviews.iloc[start:start + 200]
+    for start in range(0, len(reviews), batch_size):
+
+        batch = reviews.iloc[start:start + batch_size]
 
         # Sentiment global
         global_scores = score_texts(
             classifier,
-            batch["text"].tolist()
+            batch["text"].fillna("").astype(str).tolist()
         )
 
-        # Préparation des segments par aspect
+        # Preparation des segments par aspect
         segments_text = []
         keys = []
 
@@ -134,10 +186,7 @@ def text_features(reviews):
                 for item in segments:
 
                     segments_text.append(item["text"])
-
-                    keys.append(
-                        (i, item["aspect"])
-                    )
+                    keys.append((i, item["aspect"]))
 
         # Analyse des segments
         found = {}
@@ -153,7 +202,7 @@ def text_features(reviews):
 
                 found.setdefault(key, []).append(score)
 
-        # Construction des caractéristiques
+        # Construction des caracteristiques
         for i, review_id in enumerate(batch["review_id"]):
 
             row = {
@@ -165,7 +214,7 @@ def text_features(reviews):
 
                 values = found.get((i, aspect))
 
-                if values is not None:
+                if values:
 
                     row[aspect] = float(np.mean(values))
                     row[f"{aspect}_present"] = 1
@@ -178,13 +227,14 @@ def text_features(reviews):
             rows.append(row)
 
         print(
-            f"{min(start + 200, len(reviews))}/"
-            f"{len(reviews)} avis analysés",
+            f"{min(start + batch_size, len(reviews))}/"
+            f"{len(reviews)} avis analyses",
             flush=True
         )
 
-    # Enregistrement des caractéristiques
     features = pd.DataFrame(rows)
+
+    features["cache_version"] = CACHE_VERSION
 
     CACHE.parent.mkdir(
         parents=True,
@@ -196,24 +246,30 @@ def text_features(reviews):
         index=False
     )
 
-    print("Caractéristiques enregistrées :", CACHE)
+    print("Caracteristiques enregistrees :", CACHE)
 
-    return features
+    return features.drop(columns=["cache_version"])
 
 
 # =====================================================
-# 3. MOYENNES HISTORIQUES
+# 3. CALCUL DES MOYENNES HISTORIQUES
 # =====================================================
 
 def add_history_means(data, history):
     """
-    Calcule les moyennes lissées des notes historiques
+    Calcule les moyennes lissees des notes historiques
     par utilisateur et par restaurant.
+
+    Important :
+    seules les notes presentes dans 'history' sont utilisees.
     """
 
     data = data.copy()
 
-    mean = history["stars"].mean()
+    if history.empty:
+        raise ValueError("L'historique est vide.")
+
+    global_mean = history["stars"].mean()
 
     for column, name in [
         ("user_id", "moy_user"),
@@ -225,7 +281,7 @@ def add_history_means(data, history):
         )
 
         smoothed = (
-            stats["sum"] + SMOOTH * mean
+            stats["sum"] + SMOOTH * global_mean
         ) / (
             stats["count"] + SMOOTH
         )
@@ -233,7 +289,7 @@ def add_history_means(data, history):
         data[name] = (
             data[column]
             .map(smoothed)
-            .fillna(mean)
+            .fillna(global_mean)
         )
 
     return data
@@ -243,11 +299,17 @@ def add_history_means(data, history):
 # 4. EVALUATION DES MODELES
 # =====================================================
 
-def evaluate_models(data):
+def evaluate_models(train, test):
+    """
+    Entraine les modeles sur 2019-2020 et les evalue
+    sur 2021-2022.
+
+    La separation chronologique ne change pas entre les graines.
+    Les graines servent uniquement a controler LightGBM.
+    """
 
     base = ["moy_user", "moy_resto"]
 
-    # Quatre configurations expérimentales
     configs = {
 
         "1_sans_texte": base,
@@ -271,15 +333,7 @@ def evaluate_models(data):
 
     for seed in SEEDS:
 
-        shuffled = data.sample(
-            frac=1,
-            random_state=seed
-        )
-
-        test = shuffled.iloc[:N_TEST]
-        train = shuffled.iloc[N_TEST:]
-
-        print(f"\nÉvaluation : graine {seed}")
+        print(f"\nEvaluation - graine {seed}")
 
         for config, columns in configs.items():
 
@@ -327,11 +381,16 @@ def evaluate_models(data):
                 )
 
                 results.append({
+
                     "config": config,
                     "modele": name,
                     "graine": seed,
                     "rmse": rmse,
-                    "mae": mae
+                    "mae": mae,
+                    "train_size": len(train),
+                    "test_size": len(test),
+                    "train_period": "2019-2020",
+                    "test_period": "2021-2022"
                 })
 
                 print(
@@ -357,50 +416,146 @@ def main():
 
     reviews = pd.read_csv(DATA)
 
-    reviews = reviews.dropna(
-        subset=["text", "stars"]
-    )
+    required_columns = [
+        "review_id",
+        "user_id",
+        "business_id",
+        "stars",
+        "text",
+        "date"
+    ]
 
-    # Vérification du nombre d'avis
-    if len(reviews) < N_TEXT:
+    missing = [
+        column for column in required_columns
+        if column not in reviews.columns
+    ]
 
+    if missing:
         raise ValueError(
-            f"Nombre d'avis insuffisant : {len(reviews)}"
+            f"Colonnes manquantes dans le dataset : {missing}"
         )
 
-    # Sélection des avis analysés par le Transformer
-    text_part = reviews.sample(
-        n=N_TEXT,
-        random_state=42
+    # Nettoyage
+    reviews = reviews.dropna(
+        subset=["text", "stars", "date"]
+    ).copy()
+
+    reviews["stars"] = pd.to_numeric(
+        reviews["stars"],
+        errors="coerce"
     )
 
-    # Historique indépendant
-    history = reviews.drop(
-        text_part.index
+    reviews["date"] = pd.to_datetime(
+        reviews["date"],
+        errors="coerce"
     )
 
-    print("Avis analysés :", len(text_part))
-    print("Avis historiques :", len(history))
+    reviews = reviews.dropna(
+        subset=["stars", "date"]
+    ).copy()
 
-    # Extraction des caractéristiques
-    features = text_features(text_part)
+    reviews["year"] = reviews["date"].dt.year
 
-    data = text_part.merge(
+    # -------------------------------------------------
+    # Construction des periodes chronologiques
+    # -------------------------------------------------
+
+    initial_history = reviews[
+        reviews["year"] < TRAIN_START
+    ].copy()
+
+    train_reviews = reviews[
+        (reviews["year"] >= TRAIN_START)
+        & (reviews["year"] <= TRAIN_END)
+    ].copy()
+
+    test_reviews = reviews[
+        (reviews["year"] >= TEST_START)
+        & (reviews["year"] <= TEST_END)
+    ].copy()
+
+    if initial_history.empty:
+        raise ValueError("Aucun avis historique avant 2019.")
+
+    if train_reviews.empty:
+        raise ValueError("Aucun avis disponible pour 2019-2020.")
+
+    if test_reviews.empty:
+        raise ValueError("Aucun avis disponible pour 2021-2022.")
+
+    print("\n========== SEPARATION TEMPORELLE ==========")
+
+    print("Historique jusqu'a 2018 :", len(initial_history))
+    print("Entrainement 2019-2020 :", len(train_reviews))
+    print("Test 2021-2022 :", len(test_reviews))
+
+    print("\nMoyenne historique initiale :",
+          round(initial_history["stars"].mean(), 4))
+
+    # -------------------------------------------------
+    # Extraction des sentiments sur train + test
+    # -------------------------------------------------
+
+    recent_reviews = pd.concat(
+        [train_reviews, test_reviews],
+        ignore_index=True
+    )
+
+    print("\nAvis a analyser avec DistilBERT :", len(recent_reviews))
+
+    features = text_features(recent_reviews)
+
+    recent_data = recent_reviews.merge(
         features,
         on="review_id",
-        how="inner"
+        how="inner",
+        validate="one_to_one"
     )
 
-    # Moyennes historiques
-    data = add_history_means(
-        data,
-        history
+    # -------------------------------------------------
+    # Caracteristiques historiques du train
+    # -------------------------------------------------
+
+    train_data = recent_data[
+        (recent_data["year"] >= TRAIN_START)
+        & (recent_data["year"] <= TRAIN_END)
+    ].copy()
+
+    train_data = add_history_means(
+        train_data,
+        initial_history
     )
 
-    print("\nPréparation des données terminée.")
+    # -------------------------------------------------
+    # Caracteristiques historiques du test
+    # -------------------------------------------------
 
-    # Vérification des colonnes
-    required_columns = [
+    # Au moment de predire 2021-2022, les avis 2019-2020
+    # sont deja connus. Ils peuvent donc enrichir l'historique.
+    history_until_2020 = reviews[
+        reviews["year"] <= TRAIN_END
+    ].copy()
+
+    test_data = recent_data[
+        (recent_data["year"] >= TEST_START)
+        & (recent_data["year"] <= TEST_END)
+    ].copy()
+
+    test_data = add_history_means(
+        test_data,
+        history_until_2020
+    )
+
+    print("\n========== DONNEES PREPAREES ==========")
+
+    print("Taille entrainement :", len(train_data))
+    print("Taille test :", len(test_data))
+
+    # -------------------------------------------------
+    # Verification des caracteristiques
+    # -------------------------------------------------
+
+    required_features = [
         "stars",
         "moy_user",
         "moy_resto",
@@ -409,47 +564,97 @@ def main():
         f"{a}_present" for a in ASPECTS
     ]
 
-    missing = [
-        column for column in required_columns
-        if column not in data.columns
-    ]
+    for dataset_name, dataset in [
+        ("entrainement", train_data),
+        ("test", test_data)
+    ]:
 
-    if missing:
+        missing = [
+            column for column in required_features
+            if column not in dataset.columns
+        ]
 
-        raise ValueError(
-            f"Colonnes manquantes : {missing}"
-        )
+        if missing:
+            raise ValueError(
+                f"Caracteristiques manquantes dans {dataset_name} : {missing}"
+            )
 
-    # Lancement des expériences
-    results = evaluate_models(data)
+        if dataset[required_features].isna().any().any():
+            raise ValueError(
+                f"Valeurs manquantes dans les caracteristiques de {dataset_name}."
+            )
 
-    # Tableau final : moyenne et écart-type
+    # -------------------------------------------------
+    # Sauvegarde du resume de la separation
+    # -------------------------------------------------
+
+    split_summary = pd.DataFrame([
+
+        {
+            "periode": "Historique initial",
+            "annees": "jusqu'a 2018",
+            "nombre_avis": len(initial_history),
+            "utilisation": "Calcul des moyennes historiques du train"
+        },
+
+        {
+            "periode": "Entrainement",
+            "annees": "2019-2020",
+            "nombre_avis": len(train_data),
+            "utilisation": "Apprentissage des modeles"
+        },
+
+        {
+            "periode": "Test",
+            "annees": "2021-2022",
+            "nombre_avis": len(test_data),
+            "utilisation": "Evaluation finale"
+        }
+
+    ])
+
+    split_summary.to_csv(
+        RESULTS / "temporal_split_summary.csv",
+        index=False
+    )
+
+    # -------------------------------------------------
+    # Evaluation
+    # -------------------------------------------------
+
+    results = evaluate_models(
+        train_data,
+        test_data
+    )
+
+    # Moyenne et ecart-type sur les graines
     table = (
         results
-        .groupby(["config", "modele"])[
-            ["rmse", "mae"]
-        ]
+        .groupby(["config", "modele"])[["rmse", "mae"]]
         .agg(["mean", "std"])
         .round(4)
     )
 
-    # Sauvegarde des résultats
+    # Sauvegarde sans toucher aux anciens resultats
     table.to_csv(
-        RESULTS / "metrics.csv"
+        RESULTS / "metrics_temporal.csv"
     )
 
     results.to_csv(
-        RESULTS / "metrics_detailed.csv",
+        RESULTS / "metrics_temporal_detailed.csv",
         index=False
     )
 
-    print("\n====================================")
-    print("RÉSULTATS FINAUX")
-    print("====================================")
+    print("\n========================================")
+    print("RESULTATS DE L'EVALUATION TEMPORELLE")
+    print("========================================")
 
     print(table.to_string())
 
-    print("\nFichiers enregistrés dans :", RESULTS)
+    print("\nFichiers enregistres :")
+    print(RESULTS / "metrics_temporal.csv")
+    print(RESULTS / "metrics_temporal_detailed.csv")
+    print(RESULTS / "temporal_split_summary.csv")
 
 
 if __name__ == "__main__":

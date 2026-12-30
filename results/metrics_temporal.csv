@@ -1,0 +1,11 @@
+,,rmse,rmse,mae,mae
+,,mean,std,mean,std
+config,modele,,,,
+1_sans_texte,lightgbm,1.511,0.0,1.2368,0.0
+1_sans_texte,regression_lineaire,1.503,0.0,1.2538,0.0
+2_sentiment_global,lightgbm,0.7905,0.0,0.6009,0.0
+2_sentiment_global,regression_lineaire,0.8143,0.0,0.618,0.0
+3_aspects,lightgbm,1.0898,0.0,0.811,0.0
+3_aspects,regression_lineaire,1.1093,0.0,0.8402,0.0
+4_global_plus_aspects,lightgbm,0.7536,0.0,0.5559,0.0
+4_global_plus_aspects,regression_lineaire,0.7841,0.0,0.5866,0.0

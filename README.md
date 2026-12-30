@@ -2,27 +2,25 @@
 
 ## 1. Présentation du projet
 
-Ce projet porte sur l'analyse de sentiment par aspect (*Aspect-Based Sentiment Analysis – ABSA*) appliquée aux avis clients de restaurants.
+Ce projet étudie l'exploitation des avis clients de restaurants pour améliorer la prédiction des notes.
 
-Une note globale ne permet pas toujours de comprendre ce qu'un client a réellement apprécié ou critiqué. L'objectif est donc d'identifier les différents aspects mentionnés dans un avis et d'associer à chacun un sentiment positif ou négatif.
+Une note globale ne permet pas toujours de comprendre ce qu'un client a apprécié ou critiqué. Nous étudions donc quatre aspects présents dans les avis :
 
-Les quatre aspects étudiés sont :
+- **Qualité** : goût, fraîcheur et qualité des plats.
+- **Service** : personnel, accueil et serveurs.
+- **Prix** : coût et rapport qualité-prix.
+- **Ambiance** : atmosphère, décoration et environnement.
 
-- **Qualité** : qualité des plats, goût, fraîcheur et nourriture.
-- **Service** : personnel, serveurs et accueil.
-- **Prix** : coût, tarifs et rapport qualité-prix.
-- **Ambiance** : atmosphère, décoration, musique et environnement.
-
-Les sentiments extraits sont ensuite intégrés dans des modèles de Machine Learning afin d'étudier leur contribution à la prédiction des notes des restaurants.
+Les informations extraites du texte sont transformées en caractéristiques numériques, puis intégrées dans des modèles de Machine Learning pour prédire les notes des avis.
 
 ## 2. Objectifs
 
-- Identifier les aspects présents dans les avis clients.
-- Détecter le sentiment associé à chaque aspect.
+- Identifier les aspects mentionnés dans les avis.
+- Estimer la polarité du sentiment exprimé.
 - Exploiter un modèle Transformer pour la classification des sentiments.
-- Intégrer les caractéristiques textuelles dans un modèle de prédiction des notes.
-- Comparer plusieurs configurations expérimentales.
-- Évaluer l'apport de l'analyse de sentiment par rapport à une approche sans texte.
+- Construire des caractéristiques de sentiment global et par aspect.
+- Comparer plusieurs configurations de prédiction des notes.
+- Étudier l'apport des informations textuelles.
 
 ## 3. Technologies utilisées
 
@@ -30,54 +28,46 @@ Les sentiments extraits sont ensuite intégrés dans des modèles de Machine Lea
 |---|---|
 | Python | Langage principal |
 | Pandas et NumPy | Traitement des données |
-| Scikit-learn | Évaluation et modèles ML |
+| Scikit-learn | Modèles et évaluation |
 | DistilBERT | Classification des sentiments |
-| Transformers | Utilisation du modèle pré-entraîné |
+| Transformers | Chargement du modèle pré-entraîné |
 | LightGBM | Prédiction des notes |
-| Matplotlib | Visualisation des résultats |
+| Matplotlib | Visualisation |
 | Streamlit | Interface utilisateur |
 
 ## 4. Architecture du projet
 
 ```text
 aspect-sentiment-reco/
-│
 ├── app/
-│   └── streamlit_app.py
-│
+│   ├── streamlit_app.py
+│   └── pages/
 ├── data/
 │   ├── raw/
 │   ├── sample/
-│   │   ├── restaurants.csv
-│   │   ├── reviews_sample.csv
-│   │   └── review_features.csv
 │   └── annotated/
-│
+├── docs/
+├── models/
 ├── notebooks/
-│
+├── results/
+│   ├── figures/
+│   ├── aspect_detection.txt
+│   ├── metrics.csv
+│   ├── metrics_temporal.csv
+│   ├── metrics_temporal_detailed.csv
+│   ├── sentiment_evaluation.csv
+│   └── temporal_split_summary.csv
+├── scripts/
+│   ├── evaluate_aspects.py
+│   ├── evaluate_sentiment.py
+│   ├── extract_candidates.py
+│   └── prepare_gold.py
 ├── src/
 │   ├── aspects.py
 │   ├── data_loader.py
-│   ├── rating_model.py
-│   └── plot_results.py
-│
-├── scripts/
-│   ├── extract_candidates.py
-│   ├── evaluate_aspects.py
-│   ├── evaluate_sentiment.py
-│   └── __init__.py
-│
-├── results/
-│   ├── aspect_detection.txt
-│   ├── metrics.csv
-│   ├── metrics_detailed.csv
-│   ├── sentiment_evaluation.csv
-│   └── figures/
-│
-├── docs/
-│   └── article/
-│       └── screenshots/
-│
+│   ├── plot_results.py
+│   └── rating_model.py
+├── tests/
 ├── requirements.txt
 ├── README.md
 └── .gitignore
@@ -89,7 +79,7 @@ aspect-sentiment-reco/
 
 - Python 3.12
 - Git
-- Connexion Internet lors du premier téléchargement du modèle Transformer.
+- Connexion Internet pour télécharger les dépendances et le modèle Transformer lors de leur première utilisation.
 
 ### Cloner le dépôt
 
@@ -98,13 +88,13 @@ git clone https://github.com/ABBADI-mery/aspect-sentiment-reco.git
 cd aspect-sentiment-reco
 ```
 
-### Créer un environnement virtuel
+### Créer et activer l'environnement virtuel
 
 ```bash
 python -m venv .venv
 ```
 
-### Activer l'environnement sous Windows
+Sous Windows :
 
 ```bash
 .venv\Scripts\activate
@@ -118,7 +108,7 @@ pip install -r requirements.txt
 
 ## 6. Exécution du projet
 
-### 6.1. Lancer l'analyse et l'évaluation
+### 6.1. Expériences de prédiction des notes
 
 Depuis la racine du projet :
 
@@ -126,119 +116,111 @@ Depuis la racine du projet :
 python -m src.rating_model
 ```
 
-Ce programme réalise les expériences de prédiction des notes et enregistre les résultats dans le dossier `results/`.
+Le programme réalise les expériences de prédiction et enregistre les résultats dans le dossier `results/`.
 
-### 6.2. Générer les graphiques
+### 6.2. Génération des graphiques
 
 ```bash
 python -m src.plot_results
 ```
 
-Les graphiques sont enregistrés dans :
+Les graphiques sont enregistrés dans `results/figures/`.
 
-```text
-results/figures/
-```
-
-### 6.3. Lancer l'interface Streamlit
+### 6.3. Lancement de l'application
 
 ```bash
 streamlit run app/streamlit_app.py --server.port 8502
 ```
 
-Puis ouvrir :
+Ouvrir ensuite :
 
+```text
 http://localhost:8502
+```
 
-L'interface permet de saisir un avis client et d'afficher les aspects détectés, les sentiments associés et les scores de confiance du classificateur.
+L'application permet de saisir un avis et d'obtenir les aspects détectés ainsi qu'une estimation du sentiment positif ou négatif.
 
-## 7. Méthodologie expérimentale
+## 7. Méthodologie
 
-Le projet repose sur plusieurs étapes :
+Le traitement comprend les étapes suivantes :
 
-1. Préparation et exploration des avis clients.
+1. Préparation et exploration des avis Yelp.
 2. Détection des aspects à l'aide d'un dictionnaire de mots-clés.
-3. Segmentation des phrases, notamment autour de connecteurs d'opposition.
-4. Classification du sentiment à l'aide de DistilBERT.
-5. Extraction des caractéristiques de sentiment par aspect.
-6. Intégration des caractéristiques dans les modèles de prédiction des notes.
-7. Comparaison des performances expérimentales.
+3. Segmentation des phrases selon certains connecteurs linguistiques.
+4. Classification du sentiment avec DistilBERT.
+5. Extraction des caractéristiques de sentiment global et par aspect.
+6. Intégration de ces caractéristiques dans les modèles de prédiction des notes.
+7. Comparaison des résultats avec RMSE et MAE.
 
-### Configurations comparées
+### Configurations expérimentales
 
 | Configuration | Description |
 |---|---|
-| 1. Sans texte | Prédiction à partir des caractéristiques numériques |
-| 2. Sentiment global | Ajout du sentiment global de l'avis |
-| 3. Sentiments par aspect | Utilisation des sentiments des quatre aspects |
-| 4. Global + aspects | Combinaison du sentiment global et des sentiments par aspect |
+| Sans texte | Caractéristiques historiques numériques |
+| Sentiment global | Ajout du score de sentiment global |
+| Aspects seuls | Utilisation des caractéristiques liées aux quatre aspects |
+| Global + aspects | Combinaison du sentiment global et des caractéristiques par aspect |
 
-Deux modèles de prédiction sont comparés : **LightGBM** et **Régression linéaire**.
+Deux modèles sont comparés : LightGBM et la régression linéaire.
 
-## 8. Résultats expérimentaux
+## 8. Protocole d'évaluation temporelle
 
-Les résultats moyens obtenus sur trois exécutions sont présentés ci-dessous.
+L'expérimentation utilise une séparation chronologique des 30 000 avis disponibles :
+
+| Ensemble | Période | Nombre d'avis |
+|---|---|---:|
+| Historique initial | Jusqu'à 2018 | 21 274 |
+| Entraînement | 2019–2020 | 6 011 |
+| Test | 2021–2022 | 2 715 |
+
+Les données historiques servent au calcul des moyennes de notes des utilisateurs et des établissements. Les modèles sont entraînés sur les avis de 2019–2020 et évalués sur les avis de 2021–2022.
+
+Cette organisation permet de respecter l'ordre chronologique et d'éviter l'utilisation des notes de la période de test dans les caractéristiques historiques.
+
+## 9. Résultats expérimentaux
 
 ### Résultats avec LightGBM
 
 | Configuration | RMSE | MAE |
 |---|---:|---:|
-| Sans texte | 1.3789 | 1.1512 |
-| Sentiment global | 0.7646 | 0.5937 |
-| Sentiments par aspect | 1.0288 | 0.8019 |
-| Global + aspects | **0.7527** | **0.5822** |
+| Sans texte | 1.5110 | 1.2368 |
+| Sentiment global | 0.7905 | 0.6009 |
+| Aspects seuls | 1.0898 | 0.8110 |
+| Global + aspects | **0.7536** | **0.5559** |
 
-### Résultats avec Régression linéaire
+### Résultats avec régression linéaire
 
 | Configuration | RMSE | MAE |
 |---|---:|---:|
-| Sans texte | 1.3712 | 1.1380 |
-| Sentiment global | 0.8453 | 0.6795 |
-| Sentiments par aspect | 1.0607 | 0.8265 |
-| Global + aspects | 0.8111 | 0.6457 |
+| Sans texte | 1.5030 | 1.2538 |
+| Sentiment global | 0.8143 | 0.6180 |
+| Aspects seuls | 1.1093 | 0.8402 |
+| Global + aspects | **0.7841** | **0.5866** |
 
-Les métriques utilisées sont :
+Une valeur plus faible de RMSE ou de MAE indique une meilleure prédiction.
 
-- **RMSE** : mesure l'erreur quadratique moyenne, avec une pénalisation plus importante des grandes erreurs.
-- **MAE** : mesure l'erreur absolue moyenne.
+La configuration combinant le sentiment global et les caractéristiques par aspect obtient les meilleurs résultats parmi les configurations testées.
 
-Une valeur plus faible indique une meilleure performance.
+Avec LightGBM, le RMSE passe de 1.5110 sans texte à 0.7536 avec la combinaison globale et par aspect.
 
-La configuration combinant le sentiment global et les sentiments par aspect obtient les meilleurs résultats parmi les configurations testées avec les deux modèles.
+Les résultats proviennent d'une séparation temporelle fixe. Les répétitions effectuées avec différentes graines ont donné les mêmes valeurs ; elles ne constituent donc pas des validations indépendantes.
 
-## 9. Évaluation de la détection des aspects et des sentiments
-
-L'évaluation de la détection des aspects sur un ensemble de 100 phrases annotées donne une accuracy de **82 %**.
-
-La détection des aspects par mots-clés obtient un score de **91 %** sur l'évaluation réalisée.
-
-Pour la classification des sentiments, l'évaluation sur 91 phrases donne :
-
-- Accuracy : 96,7 %.
-- F1-score macro : 0,96.
-- F1-score pondéré : 0,97.
-
-Ces résultats doivent être interprétés en tenant compte de la taille limitée des ensembles d'évaluation.
-
-## 10. Limites du projet
-
-Le projet présente certaines limites :
+## 10. Limites
 
 - La détection des aspects repose sur un dictionnaire de mots-clés.
-- Le modèle DistilBERT utilisé est un classificateur général de sentiment pré-entraîné sur SST-2, et non un modèle ABSA spécialisé.
+- DistilBERT est un classificateur général de sentiment pré-entraîné sur SST-2, et non un modèle spécialisé en ABSA.
 - La segmentation des phrases complexes reste perfectible.
-- Plusieurs aspects présents dans une même proposition peuvent recevoir le même sentiment.
-- Les ensembles d'évaluation annotés restent de taille limitée.
+- Les annotations utilisées pour les évaluations des aspects et des sentiments nécessitent une vérification humaine complémentaire.
+- L'historique disponible pour certains utilisateurs et établissements est limité.
+- Le système réalise une prédiction de notes à partir d'avis textuels ; il ne constitue pas encore un système complet de recommandation de restaurants.
 
 ## 11. Perspectives
 
-Plusieurs améliorations sont envisageables :
-
-- Utiliser un modèle Transformer spécialisé dans l'analyse de sentiment par aspect.
-- Améliorer la détection des aspects avec des méthodes d'extraction sémantique.
-- Mieux traiter les phrases contenant plusieurs opinions.
-- Étendre l'évaluation à un ensemble de données annotées plus important.
-- Étudier l'intégration des informations temporelles et des préférences des utilisateurs dans un véritable système de recommandation.
+- Utiliser un modèle spécialisé dans l'analyse de sentiment par aspect.
+- Améliorer la détection des aspects avec des méthodes d'apprentissage automatique.
+- Constituer un jeu de données annoté et validé manuellement.
+- Améliorer le traitement des phrases contenant plusieurs opinions.
+- Étudier l'intégration des caractéristiques extraites dans un véritable système de recommandation.
 
 ## 12. Auteure et encadrement
 
@@ -252,4 +234,3 @@ Plusieurs améliorations sont envisageables :
 ## 13. Dépôt GitHub
 
 [https://github.com/ABBADI-mery/aspect-sentiment-reco](https://github.com/ABBADI-mery/aspect-sentiment-reco)
-
